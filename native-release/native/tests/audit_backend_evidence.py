@@ -6,11 +6,11 @@ text log. No payload/VIN, PID, source path, original request ID or session ID
 is ever copied to output. RX dequeued means J2534 delivery, not client acceptance.
 """
 import argparse
-from collections import Counter
 import json
-from pathlib import Path
 import re
 import sys
+from collections import Counter
+from pathlib import Path
 
 FORMAT = "virtualcar-backend-v1"
 OUTPUT_FORMAT = "virtualcar-backend-audit-v1"

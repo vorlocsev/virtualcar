@@ -4,11 +4,13 @@
 This is a native DLL regression gate, not an analyzer of arbitrary vehicle logs.
 Neither passing nor delivered RX establishes diagnostic-client acceptance.
 """
+from __future__ import annotations
+
 import argparse
 import json
-from pathlib import Path
 import sys
-from typing import NamedTuple, Optional
+from pathlib import Path
+from typing import NamedTuple
 
 from audit_backend_evidence import audit
 
@@ -17,7 +19,7 @@ class Request(NamedTuple):
     channel: int
     route: str
     reason: str = 'no_response'
-    probe: Optional[str] = None
+    probe: str | None = None
     frames: int = 0
 
 
@@ -71,6 +73,10 @@ def check_events(events, request):
     else:
         expected.append(('request_completed', request.route, None, 'no_response', request.reason))
     dequeue = ('rx_dequeued', 'UNKNOWN', None, 'unknown', 'none')
+    # enqueue_status logs approval and queue insertion under the same lock.
+    if any(event[0] == 'filter_pass' and events[i + 1][0] != 'rx_queued'
+           for i, event in enumerate(events[:-1])):
+        raise ValueError('interrupted_synthetic_enqueue')
     if events.count(dequeue) != request.frames or [e for e in events if e != dequeue] != expected:
         raise ValueError('unexpected_synthetic_events')
 

@@ -1,10 +1,10 @@
 """Portable synthetic tests for both native backend audit modes."""
-from contextlib import redirect_stderr, redirect_stdout
-from io import StringIO
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
 
 from verify_native_routes import main, verify
 
@@ -83,6 +83,10 @@ class NativeAuditTests(unittest.TestCase):
         for tick, event in enumerate(events, 1):
             event['tick'] = tick
         verify(map(json.dumps, events), True)
+        # A dequeue between filter approval and insertion cannot occur.
+        events[i+1]['kind'], events[i+2]['kind'] = 'rx_dequeued', 'rx_queued'
+        with self.assertRaises(ValueError):
+            verify(map(json.dumps, events), True)
 
     def test_every_event_required_exactly_once(self):
         for mode in (False, True):
@@ -103,12 +107,12 @@ class NativeAuditTests(unittest.TestCase):
 
     def test_inconsistent_evidence(self):
         for kind, change in [
-            ('rx_dequeued', dict(channel=2)), ('rx_queued', dict(baud=125000)),
-            ('rx_queued', dict(protocol=6)), ('filter_pass', dict(kind='filter_drop')),
-            ('response_generated', dict(route='ECU_OTHER')), ('rx_dequeued', dict(tick=1)),
-            ('probe_classified', dict(probe='D2_50_B9FB')),
-            ('request_completed', dict(reason='unhandled_request')),
-            ('tx_received', dict(session_id='0000000000000000')),
+            ('rx_dequeued', {'channel': 2}), ('rx_queued', {'baud': 125000}),
+            ('rx_queued', {'protocol': 6}), ('filter_pass', {'kind': 'filter_drop'}),
+            ('response_generated', {'route': 'ECU_OTHER'}), ('rx_dequeued', {'tick': 1}),
+            ('probe_classified', {'probe': 'D2_50_B9FB'}),
+            ('request_completed', {'reason': 'unhandled_request'}),
+            ('tx_received', {'session_id': '0000000000000000'}),
         ]:
             with self.subTest(kind=kind, change=change):
                 events = fixture()
