@@ -63,7 +63,7 @@ def verify_build_evidence(t,dll,digest):
     require(len(re.findall(r'^VC108P_PE=PASS x86 exports=14 imports=kernel32\.dll[ \t]*$',t,re.M))==1,'Expected one PE audit marker')
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--source',type=Path,required=True);a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--source',type=Path,required=True);ap.add_argument('--lab-package',type=Path);a=ap.parse_args()
     require(os.name=='nt','Windows required'); source=a.source.resolve()
     manifest=json.loads((source/'manifest.json').read_bytes())
     require(manifest['schema']=='VC127B4-source-v1' and len(manifest['files'])==29,'Unexpected manifest')
@@ -112,6 +112,21 @@ def main():
         (harness/'ControllerTest.cpp').write_bytes(HARNESS.encode());(harness/'Build-Test.ps1').write_bytes(HARNESS_BUILD.encode())
         t=run(psargs(ps,harness/'Build-Test.ps1','-Root',harness),out/'controller-test.log');require(re.findall(r'^VC127B5_TEST (\d+) PASS ',t,re.M)==[str(i) for i in range(1,11)] and 'VC127B5_CONTROLLER_FILES=PASS 10/10' in t,'Harness failed');report['controller_groups']=10
         require(sha(dll.read_bytes())==digest,'DLL changed');print('VC127C2_CONTROLLER=PASS 10/10',flush=True);report['status']='PASS';print('VC127C2_CI=PASS 35/35; synthetic transport and isolated files only; VIDA NOT_TESTED')
+        if a.lab_package:
+            head=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+            require(re.fullmatch(r'[0-9a-f]{40}',head) is not None,'Invalid Git HEAD')
+            package=a.lab_package.resolve()
+            package.mkdir(parents=True,exist_ok=False)
+            files={'VirtualCarJ2534.dll':dll.read_bytes(),'VirtualCar.exe':(built/'VirtualCar.exe').read_bytes()}
+            require(sha(files['VirtualCarJ2534.dll'])==digest,'Package DLL mismatch')
+            require(digest.encode('utf-16le') in files['VirtualCar.exe'],'Package controller binding mismatch')
+            evidence=dict(report,git_head=head,scope='synthetic lab only',files={n:sha(b) for n,b in files.items()})
+            files['manifest.json']=(json.dumps(evidence,indent=2)+'\n').encode()
+            files['README.md']=b'Native x86 lab binaries only. VIDA NOT TESTED. No vehicle profile included. Do not register automatically. Verify SHA256SUMS.txt before use.\n'
+            for name,data in files.items():
+                with (package/name).open('xb') as stream: stream.write(data)
+            (package/'SHA256SUMS.txt').write_text(''.join(sha(b)+'  '+n+'\n' for n,b in sorted(files.items())),encoding='ascii')
+            print('VC131_LAB_PACKAGE=PASS',flush=True)
     finally:
         (out/'summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8');print('VC127C2_SUMMARY='+str(out/'summary.json'))
 if __name__=='__main__':main()
