@@ -63,7 +63,7 @@ def verify_build_evidence(t,dll,digest):
     require(len(re.findall(r'^VC108P_PE=PASS x86 exports=14 imports=kernel32\.dll[ \t]*$',t,re.M))==1,'Expected one PE audit marker')
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--source',type=Path,required=True);a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--source',type=Path,required=True);ap.add_argument('--lab-package',type=Path);a=ap.parse_args()
     require(os.name=='nt','Windows required'); source=a.source.resolve()
     manifest=json.loads((source/'manifest.json').read_bytes())
     require(manifest['schema']=='VC127B4-source-v1' and len(manifest['files'])==29,'Unexpected manifest')
@@ -112,6 +112,38 @@ def main():
         (harness/'ControllerTest.cpp').write_bytes(HARNESS.encode());(harness/'Build-Test.ps1').write_bytes(HARNESS_BUILD.encode())
         t=run(psargs(ps,harness/'Build-Test.ps1','-Root',harness),out/'controller-test.log');require(re.findall(r'^VC127B5_TEST (\d+) PASS ',t,re.M)==[str(i) for i in range(1,11)] and 'VC127B5_CONTROLLER_FILES=PASS 10/10' in t,'Harness failed');report['controller_groups']=10
         require(sha(dll.read_bytes())==digest,'DLL changed');print('VC127C2_CONTROLLER=PASS 10/10',flush=True);report['status']='PASS';print('VC127C2_CI=PASS 35/35; synthetic transport and isolated files only; VIDA NOT_TESTED')
+        if a.lab_package:
+            head=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+            require(re.fullmatch(r'[0-9a-f]{40}',head) is not None,'Invalid Git HEAD')
+            package=a.lab_package.resolve()
+            package.mkdir(parents=True,exist_ok=False)
+            files={'VirtualCarJ2534.dll':dll.read_bytes(),'VirtualCar.exe':(built/'VirtualCar.exe').read_bytes()}
+            require(sha(files['VirtualCarJ2534.dll'])==digest,'Package DLL mismatch')
+            require(digest.encode('utf-16le') in files['VirtualCar.exe'],'Package controller binding mismatch')
+            evidence=dict(report,git_head=head,scope='synthetic lab only',files={n:sha(b) for n,b in files.items()})
+            files['manifest.json']=(json.dumps(evidence,indent=2)+'\n').encode()
+            files['README.md']=b'Native x86 lab binaries only. VIDA NOT TESTED. No vehicle profile included. Do not register automatically. Verify SHA256SUMS.txt before use.\n'
+            files['Verify-Package.ps1']="$ErrorActionPreference = 'Stop'\n$root = $PSScriptRoot\n$expected = @('README.md','VirtualCar.exe','VirtualCarJ2534.dll','manifest.json','Verify-Package.ps1')\n$seen = @{}\nforeach ($line in (Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt'))) {\n    if ($line -cnotmatch '^([0-9A-F]{64})  ([A-Za-z0-9._-]+)$') { throw 'Invalid checksum entry' }\n    $digest = $Matches[1]; $name = $Matches[2]\n    if ($name -cnotin $expected -or $seen.ContainsKey($name)) { throw 'Unexpected checksum entry' }\n    if ((Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash -cne $digest) { throw \"Hash mismatch: $name\" }\n    $seen[$name] = $digest\n}\nif ($seen.Count -ne $expected.Count) { throw 'Missing checksum entries' }\n$m = Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json\nif ($m.status -cne 'PASS' -or $m.transport_groups -ne 25 -or $m.controller_groups -ne 10 -or $m.vida -cne 'NOT_TESTED' -or $m.registry_writes -ne $false -or $m.git_head -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid lab evidence' }\nif ($m.provider_sha256 -cne $seen['VirtualCarJ2534.dll'] -or $m.files.'VirtualCarJ2534.dll' -cne $seen['VirtualCarJ2534.dll'] -or $m.files.'VirtualCar.exe' -cne $seen['VirtualCar.exe']) { throw 'Manifest mismatch' }\nWrite-Output 'VC131_PACKAGE_VERIFY=PASS; synthetic lab only'\n".encode('ascii')
+            for name,data in files.items():
+                with (package/name).open('xb') as stream: stream.write(data)
+            (package/'SHA256SUMS.txt').write_text(''.join(sha(b)+'  '+n+'\n' for n,b in sorted(files.items())),encoding='ascii')
+            run(psargs(ps,package/'Verify-Package.ps1'),out/'package-verify.log')
+            for name in ('VirtualCarJ2534.dll','VirtualCar.exe','manifest.json','README.md','SHA256SUMS.txt'):
+                negative=out/('negative-'+name)
+                shutil.copytree(package,negative)
+                target=negative/name
+                if name=='SHA256SUMS.txt':
+                    target.write_bytes(target.read_bytes()+b'invalid entry\n')
+                    expected='Invalid checksum entry'
+                else:
+                    target.write_bytes(target.read_bytes()+b'corrupt')
+                    expected='Hash mismatch: '+name
+                result=subprocess.run([str(x) for x in psargs(ps,negative/'Verify-Package.ps1')],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+                output=normalize_output(result.stdout)
+                (out/('negative-'+name+'.log')).write_bytes(result.stdout)
+                require(result.returncode!=0 and expected in output and 'VC131_PACKAGE_VERIFY=PASS' not in output,'Negative verifier test failed: '+name)
+                print('VC131_NEGATIVE=PASS '+name,flush=True)
+            print('VC131_LAB_PACKAGE=PASS',flush=True)
     finally:
         (out/'summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8');print('VC127C2_SUMMARY='+str(out/'summary.json'))
 if __name__=='__main__':main()

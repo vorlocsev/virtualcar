@@ -1,13 +1,13 @@
 name: Native x86 synthetic CI
 on:
   push:
-    branches: [vc127-public-native, vc128-native-integration, vc129-native-replay-audit, main]
+    branches: [vc127-public-native, vc128-native-integration, vc129-native-replay-audit, vc131-native-lab-package, main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native:
-    if: github.repository == 'vorlocsev/virtualcar' && github.actor == 'vorlocsev' && (github.ref == 'refs/heads/vc127-public-native' || github.ref == 'refs/heads/vc128-native-integration' || github.ref == 'refs/heads/vc129-native-replay-audit' || github.ref == 'refs/heads/main')
+    if: github.repository == 'vorlocsev/virtualcar' && github.actor == 'vorlocsev' && (github.ref == 'refs/heads/vc127-public-native' || github.ref == 'refs/heads/vc128-native-integration' || github.ref == 'refs/heads/vc129-native-replay-audit' || github.ref == 'refs/heads/vc131-native-lab-package' || github.ref == 'refs/heads/main')
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -42,5 +42,12 @@ jobs:
           } finally {
             Remove-Item -LiteralPath $preflight -ErrorAction SilentlyContinue
           }
-          python native-release/native-ci/Run-NativeCI.py --source native-release
+          python native-release/native-ci/Run-NativeCI.py --source native-release --lab-package (Join-Path $env:RUNNER_TEMP 'vc131-lab-package')
           if ($LASTEXITCODE -ne 0) { throw 'Native CI failed' }
+      - name: Upload tested lab binaries
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: virtualcar-native-x86-lab-${{ github.sha }}
+          path: ${{ runner.temp }}/vc131-lab-package/
+          if-no-files-found: error
+          retention-days: 7
