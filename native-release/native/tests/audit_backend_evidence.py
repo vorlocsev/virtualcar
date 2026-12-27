@@ -6,11 +6,11 @@ text log. No payload/VIN, PID, source path, original request ID or session ID
 is ever copied to output. RX dequeued means J2534 delivery, not client acceptance.
 """
 import argparse
-from collections import Counter
 import json
-from pathlib import Path
 import re
 import sys
+from collections import Counter
+from pathlib import Path
 
 FORMAT = "virtualcar-backend-v1"
 OUTPUT_FORMAT = "virtualcar-backend-audit-v1"
@@ -273,7 +273,7 @@ def _result(r):
     }
 
 
-def audit(lines):
+def audit(lines, *, on_event=None):
     sessions = {}
     transactions = {}
     errors = Counter()
@@ -293,6 +293,10 @@ def audit(lines):
                 raise ValueError("request_limit")
             transactions[key] = _new_event(e, sessions[session], len(transactions) + 1)
         _update(transactions[key], e)
+        if on_event is not None:
+            # Expose only normalized, allowlisted fields to the synthetic gate.
+            on_event(transactions[key]["ordinal"], e["kind"], e["route"],
+                     e.get("probe"), e["outcome"], e["reason"])
     records = list(transactions.values())
     results = [_result(r) for r in records]
     # Coverage is only about what the client actually *asked* the virtual DLL.

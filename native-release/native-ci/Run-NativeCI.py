@@ -66,14 +66,16 @@ def main():
     ap=argparse.ArgumentParser();ap.add_argument('--source',type=Path,required=True);a=ap.parse_args()
     require(os.name=='nt','Windows required'); source=a.source.resolve()
     manifest=json.loads((source/'manifest.json').read_bytes())
-    require(manifest['schema']=='VC127B4-source-v1' and len(manifest['files'])==28,'Unexpected manifest')
+    require(manifest['schema']=='VC127B4-source-v1' and len(manifest['files'])==29,'Unexpected manifest')
     out=Path(tempfile.mkdtemp(prefix='VC127C2-CI-'));work=out/'source';work.mkdir();print('VC127C2_WORK='+str(out),flush=True)
     for n,h in manifest['files'].items():
         require(not Path(n).is_absolute() and '..' not in Path(n).parts and '\\' not in n and ':' not in n,'Unsafe source path')
         data=(source/n).read_bytes();require(sha(data)==h,'Source hash mismatch: '+n);p=work/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data)
     report={'schema':'VC127C2-native-ci-v1','source_manifest_sha256':sha((source/'manifest.json').read_bytes()),'status':'INCOMPLETE','transport_groups':0,'controller_groups':0,'vida':'NOT_TESTED','registration':'NOT_TESTED','registry_writes':False}
     try:
-        print('VC127C2_SOURCE=PASS 28/28 exact files',flush=True)
+        print('VC127C2_SOURCE=PASS 29/29 exact files',flush=True)
+        tests = work/'native/tests'
+        run([sys.executable, '-B', tests/'test_verify_native_routes.py'], out/'audit-tests.log')
         ps=Path(os.environ['WINDIR'])/'System32/WindowsPowerShell/v1.0/powershell.exe';ps32=Path(os.environ['WINDIR'])/'SysWOW64/WindowsPowerShell/v1.0/powershell.exe'
         require(ps.is_file() and ps32.is_file(),'Windows PowerShell missing')
         def psargs(exe,script,*args):return [exe,'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script,*args]
@@ -83,7 +85,7 @@ def main():
         verify_build_evidence(t,dll,digest)
         report['provider_sha256']=digest
         print('VC127C2_DLL_BUILD=PASS exact reported SHA256 and PE audit',flush=True)
-        tests=work/'native/tests';profile=work/'profiles/synthetic/transport-replay.ini';profile_sha=sha(profile.read_bytes())
+        profile=work/'profiles/synthetic/transport-replay.ini';profile_sha=sha(profile.read_bytes())
         runner=out/'verify_native_routes_package.ps1';runner.write_bytes(patch_fixture((tests/'verify_native_routes.ps1').read_bytes()))
         env=dict(os.environ,VC127B3_SYNTHETIC_PROFILE=str(profile),VC127B3_PROFILE_SHA=profile_sha)
         for mode,flags,prefix,count in [('silence',[],'group',8),('identity',['-IdentityReplay'],'group',9),('can-ms',['-CanMsPreflight'],'B3A331 gate',8)]:
@@ -91,7 +93,17 @@ def main():
             require(sha((dest/'VirtualCarJ2534.dll').read_bytes())==digest,'Test DLL mismatch')
             if mode=='identity':require('VC127B3_STANDALONE_PROFILE=PASS' in t and sha((dest/'virtualcar.ini').read_bytes())==profile_sha,'Profile test mismatch')
             report['transport_groups']+=count
-        audit=out/'route-audit.json';run([sys.executable,'-B',tests/'verify_native_routes.py',out/'silence/VirtualCar/dev47-backend.jsonl','--output',audit],out/'route-audit.log');require(json.loads(audit.read_bytes())['native_route_regression_verified'] is True,'Audit failed')
+        for mode, flags, filename in [('silence', [], 'route-audit.json'),
+                                      ('identity', ['--identity-replay'], 'identity-audit.json')]:
+            audit = out / filename
+            run([sys.executable, '-B', tests/'verify_native_routes.py',
+                 out/mode/'VirtualCar/dev47-backend.jsonl', '--output', audit, *flags],
+                audit.with_suffix('.log'))
+            evidence = json.loads(audit.read_bytes())
+            require(evidence['native_route_regression_verified'] is True
+                    and evidence['synthetic_mode'] == mode, 'Route audit failed: ' + mode)
+        report['route_audits'] = ['silence', 'identity']
+        print('VC129_REPLAY_AUDIT=PASS B9FB=13 ECM=1; synthetic only', flush=True)
         print('VC127C2_TRANSPORT=PASS 25/25',flush=True)
         built=out/'controller';t=run(psargs(ps,work/'native/controller/Build-Controller.ps1','-DllPath',dll,'-OutputDirectory',built),out/'controller-build.log');require('VC127B4_CONTROLLER_BUILD=PASS' in t,'Controller build marker missing')
         require(digest.encode('utf-16le') in (built/'VirtualCar.exe').read_bytes(),'Controller binding missing')

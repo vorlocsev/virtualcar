@@ -29,7 +29,12 @@ python native-release/native-ci/Run-NativeCI.py --source native-release
 
 The script builds the provider, runs 25 synthetic transport test groups,
 builds the controller bound to that DLL and runs 10 isolated file-test groups.
-Expected final marker: `VC127C2_CI=PASS 35/35`.
+CI also audits the DLL event logs for both silence (13 requests) and replay
+(15 requests). Replay requires 13 B9FB frames and one ISO15765 ECM response,
+each queued and delivered. The PowerShell harness checks the bytes separately.
+Look for `VC129_REPLAY_AUDIT=PASS B9FB=13 ECM=1` and `VC127C2_CI=PASS 35/35`.
+Run the audit unit tests alone on any platform with
+`python native-release/native/tests/test_verify_native_routes.py`.
 Python and PowerShell are build/test tools, not intended runtime dependencies.
 The synthetic transport fixture is not an installable vehicle profile.
 
