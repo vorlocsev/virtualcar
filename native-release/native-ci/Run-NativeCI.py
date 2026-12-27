@@ -123,25 +123,11 @@ def main():
             evidence=dict(report,git_head=head,scope='synthetic lab only',files={n:sha(b) for n,b in files.items()})
             files['manifest.json']=(json.dumps(evidence,indent=2)+'\n').encode()
             files['README.md']=b'Native x86 lab binaries only. VIDA NOT TESTED. No vehicle profile included. Do not register automatically. Verify SHA256SUMS.txt before use.\n'
-            files['Verify-Package.ps1']="$ErrorActionPreference = 'Stop'\n$root = $PSScriptRoot\n$expected = @('README.md','VirtualCar.exe','VirtualCarJ2534.dll','manifest.json','Verify-Package.ps1')\n$seen = @{}\nforeach ($line in (Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt'))) {\n    if ($line -notmatch '^([0-9A-F]{64})  ([A-Za-z0-9._-]+)
-                with (package/name).open('xb') as stream: stream.write(data)
-            (package/'SHA256SUMS.txt').write_text(''.join(sha(b)+'  '+n+'\n' for n,b in sorted(files.items())),encoding='ascii')
-            run(psargs(ps,package/'Verify-Package.ps1'),out/'package-verify.log')
-            print('VC131_LAB_PACKAGE=PASS',flush=True)
-    finally:
-        (out/'summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8');print('VC127C2_SUMMARY='+str(out/'summary.json'))
-if __name__=='__main__':main()
-) { throw 'Invalid checksum entry' }\n    $digest = $Matches[1]; $name = $Matches[2]\n    if ($name -cnotin $expected -or $seen.ContainsKey($name)) { throw 'Unexpected checksum entry' }\n    if ((Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash -cne $digest) { throw \"Hash mismatch: $name\" }\n    $seen[$name] = $digest\n}\nif ($seen.Count -ne $expected.Count) { throw 'Missing checksum entries' }\n$m = Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json\nif ($m.status -cne 'PASS' -or $m.transport_groups -ne 25 -or $m.controller_groups -ne 10 -or $m.vida -cne 'NOT_TESTED' -or $m.registry_writes -ne $false -or $m.git_head -cnotmatch '^[0-9a-f]{40}
-                with (package/name).open('xb') as stream: stream.write(data)
-            (package/'SHA256SUMS.txt').write_text(''.join(sha(b)+'  '+n+'\n' for n,b in sorted(files.items())),encoding='ascii')
-            print('VC131_LAB_PACKAGE=PASS',flush=True)
-    finally:
-        (out/'summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8');print('VC127C2_SUMMARY='+str(out/'summary.json'))
-if __name__=='__main__':main()
-) { throw 'Invalid lab evidence' }\nif ($m.provider_sha256 -cne $seen['VirtualCarJ2534.dll'] -or $m.files.'VirtualCarJ2534.dll' -cne $seen['VirtualCarJ2534.dll'] -or $m.files.'VirtualCar.exe' -cne $seen['VirtualCar.exe']) { throw 'Manifest mismatch' }\nWrite-Output 'VC131_PACKAGE_VERIFY=PASS; synthetic lab only'\n".encode('ascii')
+            files['Verify-Package.ps1']="$ErrorActionPreference = 'Stop'\n$root = $PSScriptRoot\n$expected = @('README.md','VirtualCar.exe','VirtualCarJ2534.dll','manifest.json','Verify-Package.ps1')\n$seen = @{}\nforeach ($line in (Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt'))) {\n    if ($line -cnotmatch '^([0-9A-F]{64})  ([A-Za-z0-9._-]+)$') { throw 'Invalid checksum entry' }\n    $digest = $Matches[1]; $name = $Matches[2]\n    if ($name -cnotin $expected -or $seen.ContainsKey($name)) { throw 'Unexpected checksum entry' }\n    if ((Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash -cne $digest) { throw \"Hash mismatch: $name\" }\n    $seen[$name] = $digest\n}\nif ($seen.Count -ne $expected.Count) { throw 'Missing checksum entries' }\n$m = Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json\nif ($m.status -cne 'PASS' -or $m.transport_groups -ne 25 -or $m.controller_groups -ne 10 -or $m.vida -cne 'NOT_TESTED' -or $m.registry_writes -ne $false -or $m.git_head -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid lab evidence' }\nif ($m.provider_sha256 -cne $seen['VirtualCarJ2534.dll'] -or $m.files.'VirtualCarJ2534.dll' -cne $seen['VirtualCarJ2534.dll'] -or $m.files.'VirtualCar.exe' -cne $seen['VirtualCar.exe']) { throw 'Manifest mismatch' }\nWrite-Output 'VC131_PACKAGE_VERIFY=PASS; synthetic lab only'\n".encode('ascii')
             for name,data in files.items():
                 with (package/name).open('xb') as stream: stream.write(data)
             (package/'SHA256SUMS.txt').write_text(''.join(sha(b)+'  '+n+'\n' for n,b in sorted(files.items())),encoding='ascii')
+            run(psargs(ps,package/'Verify-Package.ps1'),out/'package-verify.log')
             print('VC131_LAB_PACKAGE=PASS',flush=True)
     finally:
         (out/'summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8');print('VC127C2_SUMMARY='+str(out/'summary.json'))
