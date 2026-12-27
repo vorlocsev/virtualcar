@@ -128,6 +128,21 @@ def main():
                 with (package/name).open('xb') as stream: stream.write(data)
             (package/'SHA256SUMS.txt').write_text(''.join(sha(b)+'  '+n+'\n' for n,b in sorted(files.items())),encoding='ascii')
             run(psargs(ps,package/'Verify-Package.ps1'),out/'package-verify.log')
+            for name in ('VirtualCarJ2534.dll','VirtualCar.exe','manifest.json','README.md','SHA256SUMS.txt'):
+                negative=out/('negative-'+name)
+                shutil.copytree(package,negative)
+                target=negative/name
+                if name=='SHA256SUMS.txt':
+                    target.write_bytes(target.read_bytes()+b'invalid entry\n')
+                    expected='Invalid checksum entry'
+                else:
+                    target.write_bytes(target.read_bytes()+b'corrupt')
+                    expected='Hash mismatch: '+name
+                result=subprocess.run([str(x) for x in psargs(ps,negative/'Verify-Package.ps1')],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+                output=normalize_output(result.stdout)
+                (out/('negative-'+name+'.log')).write_bytes(result.stdout)
+                require(result.returncode!=0 and expected in output and 'VC131_PACKAGE_VERIFY=PASS' not in output,'Negative verifier test failed: '+name)
+                print('VC131_NEGATIVE=PASS '+name,flush=True)
             print('VC131_LAB_PACKAGE=PASS',flush=True)
     finally:
         (out/'summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8');print('VC127C2_SUMMARY='+str(out/'summary.json'))
